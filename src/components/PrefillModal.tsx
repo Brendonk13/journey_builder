@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PrefillProvider, PrefillProviderContext, PrefillSource } from "../prefill/types";
 
 interface PrefillModalProps {
@@ -32,6 +32,28 @@ export function PrefillModal({
   onClose,
 }: PrefillModalProps) {
   const [query, setQuery] = useState("");
+
+  // Close on ESC.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [onClose]);
+
+  // Restore focus to whatever was focused before the modal opened. We capture
+  // during render (via useRef's initial value) because React applies autoFocus
+  // during commit — by the time any effect runs, document.activeElement is
+  // already the modal's search input, not the caller.
+  const previouslyFocusedRef = useRef<HTMLElement | null>(
+    document.activeElement as HTMLElement | null,
+  );
+  useEffect(() => {
+    return () => {
+      previouslyFocusedRef.current?.focus?.();
+    };
+  }, []);
 
   const groups = useMemo<RenderableGroup[]>(
     () =>
