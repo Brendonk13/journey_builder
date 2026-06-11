@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sampleGraph, NODE_IDS } from "../mocks/sampleGraph";
 import { createFormResolver } from "../graph/formLookup";
 import { buildGraphIndex } from "../graph/traversal";
-import { prefillProviders } from "./providers";
+import { createProviderRegistry, prefillProviders } from "./providers";
 import { upstreamFormFieldsProvider } from "./providers/upstreamFormFields";
 import { globalDataProvider } from "./providers/globalData";
 import type { PrefillProviderContext } from "./types";
@@ -123,5 +123,24 @@ describe("provider registry", () => {
     );
     // Upstream groups (B, A) + the two global groups.
     expect(allGroups.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("createProviderRegistry", () => {
+  it("returns the providers unchanged when ids are unique", () => {
+    const registry = createProviderRegistry([
+      upstreamFormFieldsProvider,
+      globalDataProvider,
+    ]);
+    expect(registry).toEqual([upstreamFormFieldsProvider, globalDataProvider]);
+  });
+
+  it("throws when two providers share an id", () => {
+    expect(() =>
+      createProviderRegistry([
+        upstreamFormFieldsProvider,
+        { ...upstreamFormFieldsProvider, label: "Duplicate" },
+      ]),
+    ).toThrow(/duplicate.*prefill.*provider.*id.*"form_field"/i);
   });
 });
