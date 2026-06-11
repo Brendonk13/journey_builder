@@ -21,9 +21,15 @@ const GLOBAL_GROUPS: ReadonlyArray<{ id: string; label: string; fields: string[]
   },
 ];
 
+const decodeKey = (key: string): { groupId: string; fieldName: string } => {
+  const idx = key.indexOf(":");
+  return { groupId: key.slice(0, idx), fieldName: key.slice(idx + 1) };
+};
+
 export const globalDataProvider: PrefillProvider = {
   id: GLOBAL_DATA_PROVIDER_ID,
   label: "Global data",
+
   getOptionGroups: () =>
     GLOBAL_GROUPS.map((group) => ({
       id: group.id,
@@ -33,4 +39,15 @@ export const globalDataProvider: PrefillProvider = {
         label: name,
       })),
     })),
+
+  getDisplayLabel: (optionKey) => {
+    const { groupId, fieldName } = decodeKey(optionKey);
+    const group = GLOBAL_GROUPS.find((g) => g.id === groupId);
+    return group ? `${group.label}.${fieldName}` : optionKey;
+  },
+
+  resolveValue: (optionKey, { globals }) => {
+    const { fieldName } = decodeKey(optionKey);
+    return globals[fieldName];
+  },
 };

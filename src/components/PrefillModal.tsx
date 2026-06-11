@@ -66,7 +66,6 @@ export function PrefillModal({
     onSelect({
       providerId: group.providerId,
       optionKey: option.key,
-      label: `${group.label}.${option.label}`,
     });
   }
 

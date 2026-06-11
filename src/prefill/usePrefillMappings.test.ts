@@ -6,7 +6,6 @@ import type { PrefillSource } from "./types";
 const source: PrefillSource = {
   providerId: "form_field",
   optionKey: "node-1:email",
-  label: "Form A.email",
 };
 
 describe("usePrefillMappings", () => {

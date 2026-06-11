@@ -1,19 +1,83 @@
 import { describe, expect, it } from "vitest";
 import { sampleGraph, NODE_IDS } from "../mocks/sampleGraph";
 import { createFormResolver } from "../graph/formLookup";
+import { buildGraphIndex } from "../graph/traversal";
 import { prefillProviders } from "./providers";
 import { upstreamFormFieldsProvider } from "./providers/upstreamFormFields";
 import { globalDataProvider } from "./providers/globalData";
 import type { PrefillProviderContext } from "./types";
 
+const sampleIndex = buildGraphIndex(sampleGraph);
+
 function contextForNode(nodeId: string): PrefillProviderContext {
   const targetNode = sampleGraph.nodes.find((node) => node.id === nodeId)!;
   return {
     graph: sampleGraph,
+    graphIndex: sampleIndex,
     targetNode,
     getFormForNode: createFormResolver(sampleGraph),
   };
 }
+
+describe("upstreamFormFieldsProvider.getDisplayLabel", () => {
+  it("derives the label from the current graph (not a cached snapshot)", () => {
+    const ctx = contextForNode(NODE_IDS.FORM_D);
+    const label = upstreamFormFieldsProvider.getDisplayLabel(
+      `${NODE_IDS.FORM_B}:email`,
+      ctx,
+    );
+    expect(label).toBe("Form B.email");
+  });
+
+  it("falls back to the key when the source node no longer exists", () => {
+    const ctx = contextForNode(NODE_IDS.FORM_D);
+    const label = upstreamFormFieldsProvider.getDisplayLabel(
+      "missing-node:email",
+      ctx,
+    );
+    expect(label).toBe("missing-node:email");
+  });
+});
+
+describe("upstreamFormFieldsProvider.resolveValue", () => {
+  it("returns the value from the upstream form's submission", () => {
+    const ctx = contextForNode(NODE_IDS.FORM_D);
+    const value = upstreamFormFieldsProvider.resolveValue(
+      `${NODE_IDS.FORM_B}:email`,
+      { ...ctx, submissions: { [NODE_IDS.FORM_B]: { email: "user@example.com" } }, globals: {} },
+    );
+    expect(value).toBe("user@example.com");
+  });
+
+  it("returns undefined when the upstream form has not been submitted", () => {
+    const ctx = contextForNode(NODE_IDS.FORM_D);
+    const value = upstreamFormFieldsProvider.resolveValue(
+      `${NODE_IDS.FORM_B}:email`,
+      { ...ctx, submissions: {}, globals: {} },
+    );
+    expect(value).toBeUndefined();
+  });
+});
+
+describe("globalDataProvider.getDisplayLabel", () => {
+  it("derives the label from the group definition", () => {
+    const ctx = contextForNode(NODE_IDS.FORM_A);
+    expect(
+      globalDataProvider.getDisplayLabel("action_properties:action_id", ctx),
+    ).toBe("Action Properties.action_id");
+  });
+});
+
+describe("globalDataProvider.resolveValue", () => {
+  it("returns the value from the runtime globals map", () => {
+    const ctx = contextForNode(NODE_IDS.FORM_A);
+    const value = globalDataProvider.resolveValue(
+      "action_properties:action_id",
+      { ...ctx, submissions: {}, globals: { action_id: "act_123" } },
+    );
+    expect(value).toBe("act_123");
+  });
+});
 
 describe("upstreamFormFieldsProvider", () => {
   const groups = upstreamFormFieldsProvider.getOptionGroups(

@@ -1,17 +1,40 @@
 import type { BlueprintGraph, GraphNode } from "../api/types";
 
-/** Index nodes by id for O(1) lookup. */
-export function indexNodesById(graph: BlueprintGraph): Map<string, GraphNode> {
-  return new Map(graph.nodes.map((node) => [node.id, node]));
+/**
+ * Precomputed lookups over a blueprint graph. Build once per loaded graph
+ * and share — every traversal below takes a GraphIndex rather than rebuilding
+ * its own. Cheap to construct (O(n + edges)).
+ */
+export interface GraphIndex {
+  nodesById: ReadonlyMap<string, GraphNode>;
+  /** For node X, the ids of nodes that list X in their prerequisites. */
+  childrenById: ReadonlyMap<string, readonly string[]>;
+}
+
+export function buildGraphIndex(graph: BlueprintGraph): GraphIndex {
+  const nodesById = new Map<string, GraphNode>();
+  const childrenById = new Map<string, string[]>();
+
+  for (const node of graph.nodes) {
+    nodesById.set(node.id, node);
+  }
+  for (const node of graph.nodes) {
+    for (const prereqId of node.data.prerequisites) {
+      const list = childrenById.get(prereqId) ?? [];
+      list.push(node.id);
+      childrenById.set(prereqId, list);
+    }
+  }
+
+  return { nodesById, childrenById };
 }
 
 /** Direct prerequisites (the forms a node depends on immediately). */
 export function getDirectDependencyIds(
-  graph: BlueprintGraph,
+  index: GraphIndex,
   nodeId: string,
 ): string[] {
-  const node = graph.nodes.find((candidate) => candidate.id === nodeId);
-  return node ? [...node.data.prerequisites] : [];
+  return [...(index.nodesById.get(nodeId)?.data.prerequisites ?? [])];
 }
 
 /**
@@ -20,14 +43,10 @@ export function getDirectDependencyIds(
  *
  * For Form D this yields [Form B (direct), Form A (transitive)].
  */
-export function getAncestorIds(
-  graph: BlueprintGraph,
-  nodeId: string,
-): string[] {
-  const nodesById = indexNodesById(graph);
+export function getAncestorIds(index: GraphIndex, nodeId: string): string[] {
   const visited = new Set<string>();
   const ordered: string[] = [];
-  const queue: string[] = [...(nodesById.get(nodeId)?.data.prerequisites ?? [])];
+  const queue: string[] = [...(index.nodesById.get(nodeId)?.data.prerequisites ?? [])];
 
   while (queue.length > 0) {
     const currentId = queue.shift() as string;
@@ -35,7 +54,7 @@ export function getAncestorIds(
     visited.add(currentId);
     ordered.push(currentId);
 
-    const current = nodesById.get(currentId);
+    const current = index.nodesById.get(currentId);
     if (current) queue.push(...current.data.prerequisites);
   }
 
